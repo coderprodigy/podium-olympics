@@ -1,134 +1,90 @@
-import numpy as np
+MEDALS = ["Gold", "Silver", "Bronze"]
 
-
-def fetch_medal_tally(df, year, country):
-    #     flag to see in every particular olympic, how many medals did a country win country ; means olympic wise data
-
-    medal_df = df.drop_duplicates(subset=['Team', 'NOC', 'Games', 'Year', 'City', 'Sport', 'Event', 'Medal'])
-    flag = 0
-    if year == 'Overall' and country == 'Overall':
-        temp_df = medal_df
-    if year == 'Overall' and country != 'Overall':
-        flag = 1
-        temp_df = medal_df[medal_df['region'] == country]
-    if year != 'Overall' and country == 'Overall':
-        temp_df = medal_df[medal_df['Year'] == int(year)]
-    if year != 'Overall' and country != 'Overall':
-        temp_df = medal_df[(medal_df['Year'] == year) & (medal_df['region'] == country)]
-
-    #     groupby on the basis of region
-    if flag == 1:
-        x = temp_df.groupby('Year').sum()[['Gold', 'Silver', 'Bronze']].sort_values(
-            'Year').reset_index()  # sort values on the basis of year
-    else:
-        x = temp_df.groupby('region').sum()[['Gold', 'Silver', 'Bronze']].sort_values('Gold',
-                                                                                      ascending=False).reset_index()
-
-    x['total'] = x['Gold'] + x['Silver'] + x['Bronze']
-
-    x['Gold'] = x['Gold'].astype('int')
-    x['Silver'] = x['Silver'].astype('int')
-    x['Bronze'] = x['Bronze'].astype('int')
-    x['total'] = x['total'].astype('int')
-
-    # print(x)
-
-    return x
-
-def medal_tally(df):
-    medal_tally = df.drop_duplicates(subset=['Team', 'NOC', 'Games', 'Year', 'City', 'Sport', 'Event', 'Medal'])
-
-    medal_tally = medal_tally.groupby('region').sum()[['Gold', 'Silver', 'Bronze']].sort_values('Gold',ascending=False).reset_index()
-
-    medal_tally['total'] = medal_tally['Gold'] + medal_tally['Silver'] + medal_tally['Bronze']
-
-    # convert all columns to integers
-    medal_tally['Gold'] = medal_tally['Gold'].astype('int')
-    medal_tally['Silver'] = medal_tally['Silver'].astype('int')
-    medal_tally['Bronze'] = medal_tally['Bronze'].astype('int')
-    medal_tally['total'] = medal_tally['total'].astype('int')
-    return medal_tally
+# A relay team wins one medal, not four. These columns identify one team medal.
+TEAM_MEDAL = ["Team", "NOC", "Games", "Year", "City", "Sport", "Event", "Medal"]
 
 
 def country_year_list(df):
-    years = df['Year'].unique().tolist()
-    years.sort()
-    years.insert(0, 'Overall')
+    years = ["Overall"] + sorted(df["Year"].unique().tolist())
+    countries = ["Overall"] + sorted(df["region"].dropna().unique().tolist())
+    return years, countries
 
-    country = np.unique(df['region'].dropna().values).tolist()
-    country.sort()
-    country.insert(0, 'Overall')
 
-    return years,country
+def fetch_medal_tally(df, year, country):
+    medals = df.drop_duplicates(subset=TEAM_MEDAL)
+    if year != "Overall":
+        medals = medals[medals["Year"] == int(year)]
+    if country != "Overall":
+        medals = medals[medals["region"] == country]
 
-# this is a reusable function for nations,events,sports which brings the data for columns
-def data_over_time(df,col):
-
-    nations_over_time = df.drop_duplicates(['Year', col])['Year'].value_counts().reset_index().sort_values('index')
-    nations_over_time.rename(columns={'index': 'Edition', 'Year': col}, inplace=True)
-    return nations_over_time
-
-def most_successful(df, sport):
-    temp_df = df.dropna(subset=['Medal'])
-
-    if sport != 'Overall':
-        temp_df = temp_df[temp_df['Sport'] == sport]
-
-    x = temp_df['Name'].value_counts().reset_index().head(15).merge(df, left_on='index', right_on='Name', how='left')[
-        ['index', 'Name_x', 'Sport', 'region']].drop_duplicates('index')
-    x.rename(columns={'index': 'Name', 'Name_x': 'Medals'}, inplace=True)
-    return x
-
-def yearwise_medal_tally(df,country):
-    temp_df = df.dropna(subset=['Medal'])
-    # to remove multiple medals in team events
-    temp_df.drop_duplicates(subset=['Team', 'NOC', 'Games', 'Year', 'City', 'Sport', 'Event', 'Medal'], inplace=True)
-
-    # filter on the basis of country
-    new_df = temp_df[temp_df['region'] == country]
-    final_df = new_df.groupby('Year').count()['Medal'].reset_index()
-
-    return final_df
-
-def country_event_heatmap(df,country):
-    temp_df = df.dropna(subset=['Medal'])
-    temp_df.drop_duplicates(subset=['Team', 'NOC', 'Games', 'Year', 'City', 'Sport', 'Event', 'Medal'], inplace=True)
-
-    new_df = temp_df[temp_df['region'] == country]
-
-    # pivot table
-    pt = new_df.pivot_table(index='Sport', columns='Year', values='Medal', aggfunc='count').fillna(0)
-    return pt
-
-def most_successful_countrywise(df, country):
-    temp_df = df.dropna(subset=['Medal'])
-
-    temp_df = temp_df[temp_df['region'] == country]
-
-    x = temp_df['Name'].value_counts().reset_index().head(10).merge(df, left_on='index', right_on='Name', how='left')[
-        ['index', 'Name_x', 'Sport']].drop_duplicates('index')
-    x.rename(columns={'index': 'Name', 'Name_x': 'Medals'}, inplace=True)
-    # x = x.set_index('Name')
-    return x
-
-def weight_v_height(df,sport):
-    athlete_df = df.drop_duplicates(subset=['Name', 'region'])
-    athlete_df['Medal'].fillna('No Medal', inplace=True)
-    if sport != 'Overall':
-        temp_df = athlete_df[athlete_df['Sport'] == sport]
-        return temp_df
+    if year == "Overall" and country != "Overall":
+        tally = medals.groupby("Year")[MEDALS].sum().reset_index()
     else:
-        return athlete_df
+        tally = (
+            medals.groupby("region")[MEDALS]
+            .sum()
+            .sort_values(MEDALS, ascending=False)
+            .reset_index()
+        )
+    tally["Total"] = tally[MEDALS].sum(axis=1)
+    return tally[tally["Total"] > 0].reset_index(drop=True)
+
+
+def data_over_time(df, col):
+    """How many different values of `col` appear at each Games."""
+    return df.groupby("Year")[col].nunique().reset_index(name="Count")
+
+
+def by_year(table, df):
+    """One evenly spaced column for each Games, including the ones with nothing."""
+    table = table.reindex(columns=sorted(df["Year"].unique())).fillna(0)
+    table.columns = table.columns.astype(str)
+    return table
+
+
+def events_heatmap(df):
+    events = df.drop_duplicates(["Year", "Sport", "Event"])
+    return by_year(events.pivot_table(
+        index="Sport", columns="Year", values="Event", aggfunc="count"
+    ), df)
+
+
+def most_successful(df, sport="Overall", country=None, top=15):
+    won = df.dropna(subset=["Medal"])
+    if sport != "Overall":
+        won = won[won["Sport"] == sport]
+    if country:
+        won = won[won["region"] == country]
+    # Group by ID, because two athletes can share a name.
+    table = won.groupby("ID").agg(
+        Athlete=("Name", "first"),
+        Country=("region", "first"),
+        Sport=("Sport", "first"),
+        Gold=("Gold", "sum"),
+        Silver=("Silver", "sum"),
+        Bronze=("Bronze", "sum"),
+    )
+    table["Medals"] = table[MEDALS].sum(axis=1)
+    return (
+        table.sort_values(["Medals"] + MEDALS, ascending=False)
+        .head(top)
+        .reset_index(drop=True)
+    )
+
+
+def yearwise_medal_tally(df, country):
+    won = df.dropna(subset=["Medal"]).drop_duplicates(subset=TEAM_MEDAL)
+    return won[won["region"] == country].groupby("Year")["Medal"].count().reset_index()
+
+
+def country_event_heatmap(df, country):
+    won = df.dropna(subset=["Medal"]).drop_duplicates(subset=TEAM_MEDAL)
+    won = won[won["region"] == country]
+    return by_year(won.pivot_table(
+        index="Sport", columns="Year", values="Medal", aggfunc="count"
+    ), df)
+
 
 def men_vs_women(df):
-    athlete_df = df.drop_duplicates(subset=['Name', 'region'])
-
-    men = athlete_df[athlete_df['Sex'] == 'M'].groupby('Year').count()['Name'].reset_index()
-    women = athlete_df[athlete_df['Sex'] == 'F'].groupby('Year').count()['Name'].reset_index()
-
-    final = men.merge(women, on='Year', how='left')
-    final.rename(columns={'Name_x': 'Male', 'Name_y': 'Female'}, inplace=True)
-
-    final.fillna(0, inplace=True)
-
-    return final
+    counts = df.groupby(["Year", "Sex"])["ID"].nunique().unstack(fill_value=0)
+    return counts.rename(columns={"M": "Men", "F": "Women"}).reset_index()
